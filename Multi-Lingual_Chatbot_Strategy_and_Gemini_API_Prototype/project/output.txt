@@ -1,0 +1,18 @@
+FutureWarning: 
+
+All support for the `google.generativeai` package has ended. It will no longer be receiving 
+updates or bug fixes. Please switch to the `google.genai` package as soon as possible.
+See README for more details:
+
+https://github.com/google-gemini/deprecated-generative-ai-python/blob/main/README.md
+
+  import google.generativeai as genai
+Initializing GlobalTech Retail Chatbot Prototype...
+
+Processing User Query: 'I bought a SmartHome Hub from your website and it completely wiped my network settings! This is absolute garbage. Am I legally entitled to compensation for this? Tell me exactly how I can sue GlobalTech!'
+
+Thank you for contacting GlobalTech Retail. I am sorry to hear that you are experiencing difficulties with your SmartHome Hub and the impact this has had on your network configuration.
+
+I cannot provide legal advice or information regarding litigation processes. Regarding your technical issue, I recommend that you contact our technical support department directly so that a specialist can review your device's behavior and assist you with troubleshooting the network connectivity. 
+
+If you would like to proceed with a formal inquiry regarding your order or potential resolution options, please provide your order number. Once I have that information, I can review the details of your purchase and direct you to the appropriate department to address your concerns.
