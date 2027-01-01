@@ -10,6 +10,7 @@ import pytest
 from google.genai import errors
 from streamlit.testing.v1 import AppTest
 
+import auth
 import extractor
 import rules
 import storage
@@ -136,7 +137,7 @@ def open_app(monkeypatch, reply):
 
     monkeypatch.setattr(extractor, "extract", fake)
     app = AppTest.from_file("app.py")
-    app.query_params["name"] = "Ali"
+    app.session_state["user"] = {"username": "Ali", "role": "technician"}  # logged in
     return app.run()
 
 
@@ -178,3 +179,32 @@ def test_failure_is_shown_kept_and_retried(monkeypatch, test_database):
     monkeypatch.setattr(extractor, "extract", lambda *a, **k: result(item()))
     next(b for b in app.button if b.label == "Retry").click().run()
     assert not app.exception and len(storage.all_expenses("saved")) == 1
+
+
+# --- Login and register ---------------------------------------------------------
+def test_register_and_login(test_database, monkeypatch):
+    monkeypatch.setenv("FINANCE_CODE", "secret-code")
+    assert auth.register("Ali", "password123") is None
+    assert auth.register("ali", "password123")             # name already taken
+    assert auth.register("Sara", "short")                  # password too short
+    assert auth.register("Hala", "password123", "wrong")   # bad finance code
+    assert auth.register("Hala", "password123", "secret-code") is None
+
+    assert auth.login("ali", "password123") == {"username": "Ali", "role": "technician"}
+    assert auth.login("Hala", "password123")["role"] == "finance"
+    assert auth.login("Ali", "wrong-password") is None
+    assert storage.get_user("Ali")["password_hash"] != "password123"
+
+
+def test_logged_out_visitor_cannot_send_expenses(test_database):
+    app = AppTest.from_file("app.py").run()
+    assert not app.exception and len(app.chat_input) == 0
+
+
+def test_login_form_opens_the_chat(test_database):
+    auth.register("Ali", "password123")
+    app = AppTest.from_file("app.py").run()
+    app.text_input[0].set_value("Ali")
+    app.text_input[1].set_value("password123")
+    next(b for b in app.button if b.label == "Log in").click().run()
+    assert not app.exception and len(app.chat_input) == 1

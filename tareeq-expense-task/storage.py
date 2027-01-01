@@ -3,7 +3,8 @@
 data/tareeq.db   the database (one file, created automatically)
 data/receipts/   the receipt photos
 
-Three tables:
+Four tables:
+    users        one row per account
     submissions  one row per chat message
     photos       one row per attached photo
     expenses     one row per payment found in a message
@@ -21,6 +22,12 @@ DATA_DIR = Path(__file__).parent / "data"  # next to this file
 DatabaseError = sqlite3.Error              # app.py catches this
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    username      TEXT PRIMARY KEY COLLATE NOCASE,  -- "Ali" and "ali" are the same
+    salt          TEXT NOT NULL,
+    password_hash TEXT NOT NULL,                    -- never the password itself
+    role          TEXT NOT NULL                     -- technician / finance
+);
 CREATE TABLE IF NOT EXISTS submissions (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     technician  TEXT NOT NULL,
@@ -75,6 +82,22 @@ def _db():
 def _piasters(amount):
     """120.50 EGP -> 12050. Whole numbers avoid rounding errors with money."""
     return None if amount is None else round(amount * 100)
+
+
+def add_user(username: str, salt: str, password_hash: str, role: str) -> bool:
+    """Save a new account. Returns False if the username already exists."""
+    with _db() as db:
+        # OR IGNORE: a duplicate username inserts nothing instead of failing.
+        added = db.execute(
+            "INSERT OR IGNORE INTO users (username, salt, password_hash, role) VALUES (?, ?, ?, ?)",
+            (username, salt, password_hash, role),
+        ).rowcount
+    return added == 1
+
+
+def get_user(username: str):
+    with _db() as db:
+        return db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
 
 
 def add_submission(technician: str, text: str, photos: list[tuple[bytes, str]], sent_at: str) -> int:

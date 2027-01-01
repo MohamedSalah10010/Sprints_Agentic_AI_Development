@@ -1,6 +1,7 @@
 """The screens of the app (Streamlit). Run it with:  streamlit run app.py
 
-There are four files, each with one job:
+There are five files, each with one job:
+    auth.py       registers users and checks passwords
     app.py        what the user sees, and the order in which things happen
     extractor.py  asks Gemini to turn a message or photo into structured data
     rules.py      decides: save the amount, or ask the technician
@@ -26,6 +27,7 @@ load_dotenv()
 
 import streamlit as st
 
+import auth
 import extractor
 import rules
 import storage
@@ -205,10 +207,8 @@ def show_submission(submission) -> None:
 
 def chat_page() -> None:
     st.title("Send an expense")
-    technician = st.session_state.technician
-    if not technician:
-        st.info("Type your name in the sidebar to start. We need it to pay you back.")
-        return
+    # The name comes from the login, so nobody can send expenses as someone else.
+    technician = st.session_state.user["username"]
 
     # The chat box. It returns None until the user presses send.
     message = st.chat_input(
@@ -300,23 +300,56 @@ def records_page() -> None:
                        "sent_at": s["sent_at"]} for s in unread], hide_index=True)
 
 
+# --- Login and register ---------------------------------------------------------
+def login_page() -> None:
+    st.title("Tareeq Expenses")
+    login_tab, register_tab = st.tabs(["Log in", "Register"])
+
+    with login_tab, st.form("login"):
+        username = st.text_input("Username")
+        password = st.text_input("Password", type="password")  # shows dots
+        if st.form_submit_button("Log in", type="primary"):
+            user = auth.login(username, password)
+            if user:
+                # session_state remembers the user while this browser tab is open.
+                st.session_state.user = user
+                st.rerun()
+            # Do not say which part was wrong, so usernames cannot be probed.
+            st.error("Wrong username or password.")
+
+    with register_tab, st.form("register"):
+        username = st.text_input("Username", help="Use your full name. It is how you get paid back.")
+        password = st.text_input("Password (8 characters or more)", type="password")
+        repeat = st.text_input("Repeat password", type="password")
+        code = st.text_input("Finance code (finance team only, otherwise leave empty)", type="password")
+        if st.form_submit_button("Create account"):
+            error = "The two passwords do not match." if password != repeat else auth.register(username, password, code)
+            if error:
+                st.error(error)
+            else:
+                st.success("Account created. Open the Log in tab.")
+
+
 # --- App start ------------------------------------------------------------------
 st.set_page_config(page_title="Tareeq Expenses", page_icon="🧾")
 
-# The technician's name. It is also put in the URL so a page refresh keeps it.
-if "name" not in st.session_state:
-    st.session_state.name = st.query_params.get("name", "")
-st.sidebar.text_input("Your name", key="name")
-st.session_state.technician = " ".join(st.session_state.name.split())  # tidy extra spaces
-st.query_params["name"] = st.session_state.technician
+# Which pages exist depends on who is logged in. A page that is not in this list
+# cannot be opened, even by typing its address.
+user = st.session_state.get("user")
+if user is None:
+    pages = [st.Page(login_page, title="Log in")]
+else:
+    pages = [st.Page(chat_page, title="Send an expense", default=True)]
+    if user["role"] == "finance":  # only finance sees everybody's expenses
+        pages.append(st.Page(records_page, title="Saved expenses", url_path="records"))
 
-# The two pages, shown in the sidebar.
-page = st.navigation([
-    st.Page(chat_page, title="Send an expense", default=True),
-    st.Page(records_page, title="Saved expenses", url_path="records"),
-])
+    st.sidebar.write(f"Logged in as **{user['username']}** ({user['role']})")
+    if st.sidebar.button("Log out"):
+        st.session_state.clear()  # forget everything about this user
+        st.rerun()
+
 try:
-    page.run()
+    st.navigation(pages).run()
 except (OSError, storage.DatabaseError):
     # The disk or database failed. Never fail silently.
     logging.exception("Storage failure")
